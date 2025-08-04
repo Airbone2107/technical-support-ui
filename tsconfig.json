@@ -1,11 +1,12 @@
 {
   "compilerOptions": {
-    "target": "es5",
+    "target": "ESNext",
     "lib": [
       "dom",
       "dom.iterable",
       "esnext"
     ],
+    "types": ["vite/client", "vitest/globals"],
     "allowJs": true,
     "skipLibCheck": true,
     "esModuleInterop": true,
@@ -13,14 +14,26 @@
     "strict": true,
     "forceConsistentCasingInFileNames": true,
     "noFallthroughCasesInSwitch": true,
-    "module": "esnext",
+    "module": "ESNext",
     "moduleResolution": "node",
     "resolveJsonModule": true,
     "isolatedModules": true,
     "noEmit": true,
-    "jsx": "react-jsx"
+    "jsx": "react-jsx",
+    "baseUrl": ".",
+    "paths": {
+      "components/*": ["src/components/*"],
+      "contexts/*": ["src/contexts/*"],
+      "features/*": ["src/features/*"],
+      "lib/*": ["src/lib/*"],
+      "types/*": ["src/types/*"],
+    }
   },
   "include": [
-    "src"
-  ]
+    "src",
+    "vite.config.ts",
+    "vitest.config.ts",
+    "test-setup.ts"
+  ],
+  "references": [{ "path": "./tsconfig.node.json" }]
 }
