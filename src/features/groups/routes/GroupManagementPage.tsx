@@ -1,22 +1,22 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { getGroups, createGroup, getGroupMembers, addGroupMember, removeGroupMember, getAssignableUsers } from '../api/groupService';
-import { Group, UserDetail } from 'types/entities';
+import { Group, User } from 'types/entities';
 import LoadingSpinner from 'components/LoadingSpinner';
 import {
   Grid, Paper, Typography, List, ListItem, ListItemButton, ListItemText, Divider, Box, TextField, Button,
-  TableContainer, Table, TableHead, TableBody, TableRow, TableCell, IconButton, FormControl, Select, MenuItem, InputLabel, Stack
+  TableContainer, Table, TableHead, TableBody, TableRow, TableCell, IconButton, Stack, Autocomplete
 } from '@mui/material';
 import DeleteIcon from '@mui/icons-material/Delete';
 
 const GroupManagementPage: React.FC = () => {
     const [groups, setGroups] = useState<Group[]>([]);
-    const [assignableUsers, setAssignableUsers] = useState<UserDetail[]>([]);
+    const [assignableUsers, setAssignableUsers] = useState<User[]>([]);
     const [selectedGroup, setSelectedGroup] = useState<Group | null>(null);
-    const [members, setMembers] = useState<UserDetail[]>([]);
+    const [members, setMembers] = useState<User[]>([]);
     const [loading, setLoading] = useState(false);
     const [loadingDetails, setLoadingDetails] = useState(false);
     const [newGroupName, setNewGroupName] = useState('');
-    const [userToAdd, setUserToAdd] = useState('');
+    const [userToAdd, setUserToAdd] = useState<User | null>(null);
 
     const fetchGroups = useCallback(() => {
         setLoading(true);
@@ -26,7 +26,7 @@ const GroupManagementPage: React.FC = () => {
     const fetchAssignableUsers = useCallback(() => {
         getAssignableUsers().then(res => {
             if (res.succeeded) {
-                setAssignableUsers(res.data.filter(u => u.roles.includes('Agent') || u.roles.includes('Manager')));
+                setAssignableUsers(res.data);
             }
         });
     }, []);
@@ -39,6 +39,7 @@ const GroupManagementPage: React.FC = () => {
     const handleSelectGroup = (group: Group) => {
         setSelectedGroup(group);
         setLoadingDetails(true);
+        setUserToAdd(null); // Reset lựa chọn user khi đổi group
         getGroupMembers(group.groupId).then(res => res.succeeded && setMembers(res.data)).finally(() => setLoadingDetails(false));
     };
 
@@ -53,15 +54,19 @@ const GroupManagementPage: React.FC = () => {
     const handleAddMember = async (e: React.FormEvent) => {
         e.preventDefault();
         if (!selectedGroup || !userToAdd) return;
-        await addGroupMember(selectedGroup.groupId, { userId: userToAdd });
-        setUserToAdd('');
-        handleSelectGroup(selectedGroup); // Refresh members
+        await addGroupMember(selectedGroup.groupId, { userId: userToAdd.id });
+        setUserToAdd(null); // Reset Autocomplete
+        
+        const currentGroup = { ...selectedGroup };
+        handleSelectGroup(currentGroup);
     };
 
     const handleRemoveMember = async (userId: string) => {
         if (!selectedGroup || !window.confirm('Bạn có chắc muốn xóa thành viên này?')) return;
         await removeGroupMember(selectedGroup.groupId, userId);
-        handleSelectGroup(selectedGroup); // Refresh members
+        
+        const currentGroup = { ...selectedGroup };
+        handleSelectGroup(currentGroup);
     };
 
     if (loading) return <LoadingSpinner />;
@@ -126,13 +131,19 @@ const GroupManagementPage: React.FC = () => {
                                     <Box component="form" onSubmit={handleAddMember}>
                                         <Typography variant="subtitle1">Add Member</Typography>
                                         <Stack direction="row" spacing={1} alignItems="center" mt={1}>
-                                            <FormControl fullWidth size="small">
-                                                <InputLabel>Select User</InputLabel>
-                                                <Select value={userToAdd} label="Select User" onChange={e => setUserToAdd(e.target.value)}>
-                                                    {assignableUsers.filter(u => !members.some(m => m.id === u.id)).map(u => <MenuItem key={u.id} value={u.id}>{u.displayName}</MenuItem>)}
-                                                </Select>
-                                            </FormControl>
-                                            <Button type="submit" variant="contained">Add</Button>
+                                            <Autocomplete
+                                                fullWidth
+                                                size="small"
+                                                options={assignableUsers.filter(u => !members.some(m => m.id === u.id))}
+                                                getOptionLabel={(option) => `${option.displayName} (${option.email})`}
+                                                renderInput={(params) => <TextField {...params} label="Search and Select User" />}
+                                                value={userToAdd}
+                                                onChange={(event, newValue: User | null) => {
+                                                    setUserToAdd(newValue);
+                                                }}
+                                                isOptionEqualToValue={(option, value) => option.id === value.id}
+                                            />
+                                            <Button type="submit" variant="contained" disabled={!userToAdd}>Add</Button>
                                         </Stack>
                                     </Box>
                                 </>
@@ -149,4 +160,4 @@ const GroupManagementPage: React.FC = () => {
     );
 };
 
-export default GroupManagementPage; 
+export default GroupManagementPage;

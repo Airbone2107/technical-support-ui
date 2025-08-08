@@ -1,7 +1,8 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Ticket, User } from 'types/entities';
 import { TicketStatus } from 'types/enums'; // Import TicketStatus
+import { useNewTicketStore } from 'stores/newTicketStore';
 import {
   Card, CardActionArea, Grid, Box, Typography, Chip, Avatar, Tooltip, Stack, Divider
 } from '@mui/material';
@@ -74,14 +75,20 @@ interface TicketCardProps {
 
 const TicketCard: React.FC<TicketCardProps> = ({ ticket }) => {
   const navigate = useNavigate();
+  const { newTicketIds, removeNewTicketId } = useNewTicketStore();
+  const isNew = newTicketIds.has(ticket.ticketId);
 
-  // Guard clause to prevent rendering if ticket is invalid
+  useEffect(() => {
+    if (isNew) {
+      const timer = setTimeout(() => {
+        removeNewTicketId(ticket.ticketId);
+      }, 5000); // Remove after 5 seconds to be safe
+      return () => clearTimeout(timer);
+    }
+  }, [isNew, ticket.ticketId, removeNewTicketId]);
+
   if (!ticket || !ticket.ticketId) {
     console.error("TicketCard received an invalid ticket object:", ticket);
-    return null; // Don't render anything for this invalid item
-  }
-
-  if (!ticket || !ticket.ticketId) {
     return null;
   }
 
@@ -91,7 +98,7 @@ const TicketCard: React.FC<TicketCardProps> = ({ ticket }) => {
   const currentStatusConfig = isValidStatus ? statusColors[statusName as TicketStatus] : defaultStatusColor;
 
   return (
-    <Card variant="outlined">
+    <Card variant="outlined" className={isNew ? 'ticket-card-new' : ''}>
       <CardActionArea onClick={() => navigate(`/tickets/${ticket.ticketId}`)} sx={{ p: 2 }}>
         <Grid container spacing={1}>
           {/* HÀNG TRÊN: Thông tin chính của Ticket */}

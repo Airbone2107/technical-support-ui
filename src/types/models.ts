@@ -40,6 +40,7 @@ export interface UpdateUserByAdminModel {
 
 export interface UpdateUserRolesModel {
   roles: string[];
+  currentPassword?: string;
 }
 
 export interface CreateGroupModel {

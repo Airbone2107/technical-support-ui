@@ -12,6 +12,7 @@ import {
   Box, Typography, Grid, Paper, Chip, Stack, TextField, Button, Divider, Select, MenuItem,
   FormControl, InputLabel, SelectChangeEvent, Alert
 } from '@mui/material';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 
 type PriorityColor = "error" | "warning" | "success";
 
@@ -46,13 +47,9 @@ const TicketDetailPage: React.FC = () => {
   const { user, hasPermission } = useAuth();
   const { connection, isConnected } = useSignalR();
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
 
-  const [ticket, setTicket] = useState<Ticket | null>(null);
-  const [comments, setComments] = useState<CommentType[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
   const [newComment, setNewComment] = useState('');
-  
   const [isAssignGroupModalOpen, setAssignGroupModalOpen] = useState(false);
   const [isAssignMemberModalOpen, setAssignMemberModalOpen] = useState(false);
   
@@ -61,54 +58,37 @@ const TicketDetailPage: React.FC = () => {
   const scrollToBottom = () => {
     commentsEndRef.current?.scrollIntoView({ behavior: "smooth" });
   };
-
-  const fetchTicketData = useCallback(async () => {
-    if (!ticketId) return;
-    try {
-      const response = await getTicketById(ticketId);
-      if (response.succeeded) {
-        setTicket(response.data);
-        setComments(response.data.comments || []);
-        setError(null);
-      } else {
-        setError(response.message || "Ticket not found");
-      }
-    } catch (err: any) {
-      setError(err.response?.data?.message || "Could not load ticket details.");
-    } finally {
-      setLoading(false);
-    }
-  }, [ticketId]);
-
-  useEffect(() => {
-    setLoading(true);
-    fetchTicketData();
-  }, [fetchTicketData]);
+  
+  const { data: ticket, isLoading, error, refetch } = useQuery({
+      queryKey: ['ticket', ticketId],
+      queryFn: async () => {
+        const response = await getTicketById(ticketId);
+        if (response.succeeded) {
+            return response.data;
+        }
+        throw new Error(response.message || "Could not load ticket details.");
+      },
+      enabled: !!ticketId, // Chỉ chạy query khi có ticketId
+  });
 
   useEffect(() => {
     if (connection && isConnected && ticketId) {
-      connection.invoke("JoinTicketGroup", ticketId.toString()).catch(console.error);
-      const onNewMessage = (comment: CommentType) => comment.ticketId === ticketId && setComments(prev => [...prev, comment]);
-      const onUpdate = () => fetchTicketData();
-      
-      connection.on("ReceiveNewMessage", onNewMessage);
-      connection.on("ReceiveStatusUpdate", onUpdate);
-      connection.on("TicketAssigned", onUpdate);
-      connection.on("TicketAssignedToGroup", onUpdate);
-      connection.on("TicketRejectedFromGroup", onUpdate);
+      connection.invoke("JoinTicketGroup", ticketId.toString()).catch(err => console.error("Failed to join ticket group:", err));
 
+      // Listener 'TicketListUpdated' đã được chuyển thành listener toàn cục trong Layout.tsx.
+      // Nó sẽ tự động invalidate query 'ticket' và 'tickets', vì vậy không cần code cục bộ ở đây nữa.
+      
       return () => {
-        connection.invoke("LeaveTicketGroup", ticketId.toString()).catch(console.error);
-        connection.off("ReceiveNewMessage", onNewMessage);
-        connection.off("ReceiveStatusUpdate", onUpdate);
-        connection.off("TicketAssigned", onUpdate);
-        connection.off("TicketAssignedToGroup", onUpdate);
-        connection.off("TicketRejectedFromGroup", onUpdate);
+        connection.invoke("LeaveTicketGroup", ticketId.toString()).catch(err => console.error("Failed to leave ticket group:", err));
       };
     }
-  }, [connection, isConnected, ticketId, fetchTicketData]);
+  }, [connection, isConnected, ticketId]);
   
-  useEffect(scrollToBottom, [comments]);
+  useEffect(() => {
+    if(ticket?.comments) {
+        scrollToBottom();
+    }
+  }, [ticket?.comments]);
 
   const handleAddComment = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -116,35 +96,17 @@ const TicketDetailPage: React.FC = () => {
     try {
       await addComment(ticketId, { content: newComment });
       setNewComment('');
+      // Không cần refetch vì Hub đã broadcast sự kiện cập nhật
     } catch (err) { alert("Failed to send reply."); }
   };
 
   const handleStatusChange = async (event: SelectChangeEvent<number>) => {
     const newStatusId = Number(event.target.value);
-    const originalStatus = ticket?.status;
-    
-    // Tìm đối tượng status mới từ TICKET_STATUS_LIST
-    const newStatusInfo = TICKET_STATUS_LIST.find(s => s.id === newStatusId);
-
-    // Cập nhật giao diện trước (optimistic update)
-    if (ticket && newStatusInfo) {
-      setTicket({ 
-        ...ticket, 
-        status: { 
-          statusId: newStatusInfo.id, 
-          name: newStatusInfo.name 
-        } 
-      });
-    }
-
     try {
       await updateTicketStatus(ticketId, newStatusId);
+      // Không cần refetch
     } catch (err) {
       alert("Failed to update status.");
-      // Nếu có lỗi, khôi phục lại trạng thái ban đầu
-      if (ticket && originalStatus) {
-        setTicket({ ...ticket, status: originalStatus });
-      }
     }
   };
   
@@ -153,6 +115,7 @@ const TicketDetailPage: React.FC = () => {
         try {
             await deleteTicket(ticketId);
             alert("Ticket đã được xóa.");
+            queryClient.invalidateQueries({queryKey: ['tickets']});
             navigate('/dashboard');
         } catch (err) { alert("Xóa ticket thất bại."); }
     }
@@ -162,7 +125,7 @@ const TicketDetailPage: React.FC = () => {
       if (window.confirm("Bạn có chắc muốn nhận ticket này?")) {
           try {
               await claimTicket(ticketId);
-              fetchTicketData();
+              // Không cần refetch
           } catch (error) { alert("Nhận ticket thất bại."); }
       }
   };
@@ -171,13 +134,13 @@ const TicketDetailPage: React.FC = () => {
     if(window.confirm("Bạn có chắc muốn đẩy ticket này về hàng chờ phân loại chung?")) {
         try {
             await rejectFromGroup(ticketId);
-            fetchTicketData();
+            // Không cần refetch
         } catch (error) { alert("Đẩy ticket thất bại."); }
     }
   }
 
-  if (loading) return <LoadingSpinner message="Đang tải ticket..." />;
-  if (error || !ticket) return <Paper sx={{ p: 3, m: 2, textAlign: 'center' }}><Typography color="error">{error || "Không tìm thấy ticket"}</Typography></Paper>;
+  if (isLoading) return <LoadingSpinner message="Đang tải ticket..." />;
+  if (error || !ticket) return <Paper sx={{ p: 3, m: 2, textAlign: 'center' }}><Typography color="error">{error?.message || "Không tìm thấy ticket"}</Typography></Paper>;
   
   const canEditStatus = hasPermission('tickets:update_status');
   const canClaim = hasPermission('tickets:claim') && !ticket.assignee && !!ticket.group;
@@ -189,29 +152,29 @@ const TicketDetailPage: React.FC = () => {
 
   return (
     <>
-      {canAssignToGroup && (
-        <AssignToGroupModal
-          open={isAssignGroupModalOpen}
-          onClose={() => setAssignGroupModalOpen(false)}
-          ticketId={ticketId}
-          onSuccess={() => {
-            setAssignGroupModalOpen(false);
-            fetchTicketData();
-          }}
-        />
-      )}
-      {canAssignToMember && ticket.group?.groupId && (
-        <AssignToMemberModal
-          open={isAssignMemberModalOpen}
-          onClose={() => setAssignMemberModalOpen(false)}
-          ticketId={ticketId}
-          groupId={ticket.group.groupId}
-          onSuccess={() => {
-            setAssignMemberModalOpen(false);
-            fetchTicketData();
-          }}
-        />
-      )}
+              {canAssignToGroup && (
+          <AssignToGroupModal
+            open={isAssignGroupModalOpen}
+            onClose={() => setAssignGroupModalOpen(false)}
+            ticketId={ticketId}
+            onSuccess={() => {
+              setAssignGroupModalOpen(false);
+              refetch();
+            }}
+          />
+        )}
+                {canAssignToMember && ticket.group?.groupId && (
+            <AssignToMemberModal
+              open={isAssignMemberModalOpen}
+              onClose={() => setAssignMemberModalOpen(false)}
+              ticketId={ticketId}
+              groupId={ticket.group.groupId}
+              onSuccess={() => {
+                setAssignMemberModalOpen(false);
+                refetch();
+              }}
+            />
+          )}
 
       <Grid container spacing={3}>
         <Grid
@@ -231,7 +194,7 @@ const TicketDetailPage: React.FC = () => {
             <Paper sx={{ p: 3 }}>
               <Typography variant="h5" gutterBottom>Conversation</Typography>
               <Stack spacing={2} sx={{ maxHeight: 500, overflowY: 'auto', p: 1, mb: 2, bgcolor: 'grey.100', borderRadius: 1 }}>
-                {comments.map(comment => <CommentBubble key={comment.commentId} comment={comment} isOwn={comment.user.id === user?.nameid} />)}
+                {ticket.comments.map(comment => <CommentBubble key={comment.commentId} comment={comment} isOwn={comment.user.id === user?.nameid} />)}
                 <div ref={commentsEndRef} />
               </Stack>
               {canComment && (

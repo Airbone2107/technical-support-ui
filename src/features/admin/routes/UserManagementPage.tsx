@@ -27,6 +27,8 @@ const UserManagementPage: React.FC = () => {
     const [editModalData, setEditModalData] = useState({ displayName: '', expertise: '' });
     const [rolesModalData, setRolesModalData] = useState<string[]>([]);
     
+    const [currentPassword, setCurrentPassword] = useState('');
+    
     const [modalLoading, setModalLoading] = useState(false);
     const [modalError, setModalError] = useState('');
     
@@ -98,6 +100,7 @@ const UserManagementPage: React.FC = () => {
         setEditModalOpen(false);
         setRolesModalOpen(false);
         setSelectedUser(null);
+        setCurrentPassword('');
     };
 
     const handleUpdateUser = async () => {
@@ -130,7 +133,7 @@ const UserManagementPage: React.FC = () => {
         setModalLoading(true);
         setModalError('');
         try {
-            await updateUserRoles(selectedUser.id, { roles: rolesModalData });
+            await updateUserRoles(selectedUser.id, { roles: rolesModalData, currentPassword });
             fetchUsers();
             closeModal();
         } catch (err: any) {
@@ -244,25 +247,47 @@ const UserManagementPage: React.FC = () => {
             </Dialog>
 
             {/* Manage Roles Modal */}
-            <Dialog open={isRolesModalOpen} onClose={closeModal} fullWidth maxWidth="xs">
+            <Dialog open={isRolesModalOpen} onClose={closeModal} fullWidth maxWidth="sm">
                 <DialogTitle>Manage Roles: {selectedUser?.displayName}</DialogTitle>
                 <DialogContent>
                     {modalError && <Alert severity="error" sx={{ mb: 2 }}>{modalError}</Alert>}
-                    <FormControl component="fieldset" variant="standard">
-                        <FormGroup>
-                            {allRoles.filter(r => r !== "Admin").map(role => (
-                                <FormControlLabel
-                                    key={role}
-                                    control={<Checkbox checked={rolesModalData.includes(role)} onChange={handleRolesChange} name={role} />}
-                                    label={role}
-                                />
-                            ))}
-                        </FormGroup>
-                    </FormControl>
+                    <Stack spacing={2}>
+                        <FormControl component="fieldset" variant="standard">
+                            <FormGroup>
+                                {allRoles.filter(r => r !== "Admin").map(role => (
+                                    <FormControlLabel
+                                        key={role}
+                                        control={<Checkbox checked={rolesModalData.includes(role)} onChange={handleRolesChange} name={role} />}
+                                        label={role}
+                                    />
+                                ))}
+                            </FormGroup>
+                        </FormControl>
+                        <Box>
+                            <Typography variant="body2" sx={{ mt: 2, mb: 1 }}>
+                                Để xác nhận thay đổi, vui lòng nhập mật khẩu của bạn:
+                            </Typography>
+                            <TextField
+                                autoFocus
+                                required
+                                margin="dense"
+                                id="currentPassword"
+                                name="currentPassword"
+                                label="Mật khẩu của bạn"
+                                type="password"
+                                fullWidth
+                                variant="outlined"
+                                value={currentPassword}
+                                onChange={(e) => setCurrentPassword(e.target.value)}
+                            />
+                        </Box>
+                    </Stack>
                 </DialogContent>
                 <DialogActions>
                     <Button onClick={closeModal}>Cancel</Button>
-                    <Button onClick={handleUpdateRoles} disabled={modalLoading}>{modalLoading ? <CircularProgress size={24} /> : 'Save Roles'}</Button>
+                    <Button onClick={handleUpdateRoles} disabled={modalLoading || !currentPassword}>
+                        {modalLoading ? <CircularProgress size={24} /> : 'Save Roles'}
+                    </Button>
                 </DialogActions>
             </Dialog>
         </>

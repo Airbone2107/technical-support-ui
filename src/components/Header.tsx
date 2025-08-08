@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { useAuth } from 'contexts/AuthContext';
 import { AppBar, Toolbar, Typography, Box, Chip, Button } from '@mui/material';
 import LogoutIcon from '@mui/icons-material/Logout';
+import NotificationBell from 'features/notifications/components/NotificationBell';
 
 const Header: React.FC = () => {
   const { user, logout } = useAuth();
@@ -17,8 +18,12 @@ const Header: React.FC = () => {
 
   return (
     <AppBar position="sticky" sx={{ zIndex: (theme) => theme.zIndex.drawer + 1 }}>
-      <Toolbar sx={{ justifyContent: 'flex-end' }}>
+      <Toolbar>
+        {/* Box này đẩy các item sang phải */}
+        <Box sx={{ flexGrow: 1 }} /> 
+        
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
+          <NotificationBell />
           <Typography>
             Xin chào, <strong>{user?.displayName || 'User'}</strong>
           </Typography>

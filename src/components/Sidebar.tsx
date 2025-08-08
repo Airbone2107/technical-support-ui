@@ -19,7 +19,8 @@ import CategoryIcon from '@mui/icons-material/Category';
 
 const drawerWidth = 250;
 
-const NavItem: React.FC<{ to: string; label: string }> = ({ to, label }) => {
+// Sửa đổi NavItem để chấp nhận prop 'end'
+const NavItem: React.FC<{ to: string; label: string; end?: boolean }> = ({ to, label, end = false }) => {
   const navLinkStyle = ({ isActive }: { isActive: boolean }) => ({
     textDecoration: 'none',
     color: isActive ? '#fff' : '#a6adb4',
@@ -28,7 +29,8 @@ const NavItem: React.FC<{ to: string; label: string }> = ({ to, label }) => {
   });
 
   return (
-    <NavLink to={to} style={navLinkStyle}>
+    // Truyền prop 'end' vào NavLink
+    <NavLink to={to} style={navLinkStyle} end={end}>
       <ListItem disablePadding>
         <ListItemButton sx={{ borderRadius: 1, mx: 1, my: 0.5 }}>
           <ListItemText primary={label} />
@@ -71,7 +73,8 @@ const Sidebar: React.FC = () => {
           <NavItem to="/tickets/new" label="Create Ticket" />
         )}
         {hasPermission(['tickets:read_queue', 'tickets:read_all']) && (
-          <NavItem to="/tickets" label="Ticket Queue" />
+          // Thêm prop 'end' vào đây để chỉ khớp chính xác đường dẫn "/tickets"
+          <NavItem to="/tickets" label="Ticket Queue" end />
         )}
 
         <ListSubheader sx={{ bgcolor: 'transparent', color: '#5a6e83' }}>Management</ListSubheader>

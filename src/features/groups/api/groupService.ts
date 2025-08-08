@@ -1,5 +1,5 @@
 import axiosClient from 'lib/axiosClient';
-import { Group, User } from 'types/entities'; // Sửa UserDetail thành User
+import { Group, User } from 'types/entities';
 import { AddMemberModel, CreateGroupModel } from 'types/models';
 
 interface ApiResponse<T> {
@@ -17,8 +17,7 @@ export const createGroup = (data: CreateGroupModel): Promise<ApiResponse<Group>>
   return axiosClient.post('/Groups', data);
 };
 
-// Sửa hàm này
-export const getGroupMembers = (groupId: number): Promise<ApiResponse<User[]>> => { // Sửa UserDetail thành User
+export const getGroupMembers = (groupId: number): Promise<ApiResponse<User[]>> => {
   return axiosClient.get(`/Groups/${groupId}/members`);
 };
 
@@ -30,7 +29,7 @@ export const removeGroupMember = (groupId: number, userId: string): Promise<ApiR
   return axiosClient.delete(`/Groups/${groupId}/members/${userId}`);
 };
 
-// Sửa hàm này để gọi đúng endpoint và trả về đúng kiểu
+// SỬA LỖI: Sửa hàm này để gọi đúng endpoint và trả về đúng kiểu
 export const getAssignableUsers = (): Promise<ApiResponse<User[]>> => {
     return axiosClient.get('/Admin/assignable-users');
-} 
+}

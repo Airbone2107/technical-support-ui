@@ -12,6 +12,7 @@ export default defineConfig({
       'features': path.resolve(__dirname, 'src/features'),
       'lib': path.resolve(__dirname, 'src/lib'),
       'types': path.resolve(__dirname, 'src/types'),
+      'stores': path.resolve(__dirname, 'src/stores'),
     },
   },
   server: {

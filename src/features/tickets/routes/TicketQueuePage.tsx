@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useState, useMemo } from 'react';
 import { useAuth } from 'contexts/AuthContext';
 import { getTickets } from '../api/ticketService';
 import { Ticket, TicketFilterParams } from 'types/entities';
@@ -6,6 +6,7 @@ import { TicketStatus } from 'types/enums';
 import LoadingSpinner from 'components/LoadingSpinner';
 import TicketCard from '../components/TicketCard';
 import { Box, Typography, Paper, TextField, Select, MenuItem, FormControl, InputLabel, Button, Stack, Tabs, Tab, Pagination } from '@mui/material';
+import { useQuery } from '@tanstack/react-query';
 
 type TabValue = 'assigned' | 'active' | 'onHold' | 'archive' | 'unassigned' | 'all';
 
@@ -13,13 +14,10 @@ const TICKET_PAGE_SIZE = 10;
 
 const TicketQueuePage: React.FC = () => {
   const { user, hasPermission } = useAuth();
-  const [tickets, setTickets] = useState<Ticket[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [searchFilters, setSearchFilters] = useState<{ searchQuery?: string, priority?: string, statuses?: string[] }>({});
   
+  const [searchFilters, setSearchFilters] = useState<{ searchQuery?: string, priority?: string, statuses?: string[] }>({});
   const [page, setPage] = useState(1);
-  const [totalCount, setTotalCount] = useState(0);
-
+  
   const isAgent = user?.role.includes('Agent');
   const isTicketManager = hasPermission('tickets:assign_to_group');
 
@@ -35,16 +33,14 @@ const TicketQueuePage: React.FC = () => {
     { label: 'All Tickets', value: 'all' },
   ];
 
-  const availableTabs = [
+  const availableTabs = useMemo(() => [
     ...(isAgent ? agentTabs : []),
     ...(isTicketManager ? managerTabs : []),
-  ];
+  ], [isAgent, isTicketManager]);
 
   const [activeTab, setActiveTab] = useState<TabValue>(availableTabs[0]?.value || 'assigned');
 
-  const fetchTickets = useCallback(() => {
-    setLoading(true);
-
+  const queryParams: TicketFilterParams = useMemo(() => {
     let tabParams: TicketFilterParams = {};
     switch (activeTab) {
       case 'assigned':
@@ -66,39 +62,29 @@ const TicketQueuePage: React.FC = () => {
         tabParams = {};
         break;
     }
-
-    const finalParams: TicketFilterParams = {
+    return {
       ...searchFilters,
       ...tabParams,
       pageNumber: page,
       pageSize: TICKET_PAGE_SIZE,
     };
-
-    getTickets(finalParams)
-      .then(res => {
-          if (res.succeeded) {
-              setTickets(res.data.items);
-              setTotalCount(res.data.totalCount);
-          } else {
-              setTickets([]);
-              setTotalCount(0);
-          }
-      })
-      .catch(err => {
-        console.error("Error fetching tickets:", err);
-        setTickets([]);
-        setTotalCount(0);
-      })
-      .finally(() => setLoading(false));
   }, [activeTab, searchFilters, page]);
 
-  useEffect(() => {
-    fetchTickets();
-  }, [fetchTickets]);
+  const { data, isLoading, isError, error } = useQuery({
+    queryKey: ['tickets', queryParams], // queryKey phụ thuộc vào tất cả các tham số
+    queryFn: () => getTickets(queryParams),
+    placeholderData: (previousData) => previousData, // Giữ dữ liệu cũ khi đang fetch dữ liệu mới
+  });
+  
+  const tickets = data?.succeeded ? data.data.items : [];
+  const totalCount = data?.succeeded ? data.data.totalCount : 0;
+  // Tính toán lại tổng số trang từ dữ liệu (có thể là dữ liệu cũ hoặc mới)
+  const totalPages = data?.succeeded ? Math.ceil(data.data.totalCount / TICKET_PAGE_SIZE) : 0;
+
 
   const handleFilterChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement> | any) => {
     const { name, value } = e.target;
-    setPage(1); // Reset page on filter change
+    setPage(1);
     setSearchFilters(prev => ({ ...prev, [name]: value === "" ? undefined : value }));
   };
 
@@ -107,15 +93,7 @@ const TicketQueuePage: React.FC = () => {
     setSearchFilters({});
     setPage(1);
   };
-
-  const handleSearch = () => {
-    if (page !== 1) {
-        setPage(1);
-    } else {
-        fetchTickets();
-    }
-  };
-
+  
   const resetFilters = () => {
     setSearchFilters({});
     setPage(1);
@@ -147,7 +125,6 @@ const TicketQueuePage: React.FC = () => {
             fullWidth
             value={searchFilters.searchQuery || ''} 
             onChange={handleFilterChange} 
-            onKeyDown={(e) => e.key === 'Enter' && handleSearch()}
           />
           <FormControl size="small" fullWidth>
             <InputLabel>Priority</InputLabel>
@@ -177,13 +154,16 @@ const TicketQueuePage: React.FC = () => {
             </FormControl>
           )}
 
-          <Button onClick={handleSearch} variant="contained">Search</Button>
           <Button onClick={resetFilters} variant="outlined">Reset</Button>
         </Stack>
       </Paper>
 
-      {loading ? (
+      {isLoading ? (
         <LoadingSpinner message="Loading ticket queue..." />
+      ) : isError ? (
+        <Paper sx={{ p: 4, textAlign: 'center', color: 'error.main' }}>
+            <Typography>Error: {error.message}</Typography>
+        </Paper>
       ) : (
         <>
             <Stack spacing={2}>
@@ -199,7 +179,7 @@ const TicketQueuePage: React.FC = () => {
             {totalCount > TICKET_PAGE_SIZE && (
             <Box sx={{ display: 'flex', justifyContent: 'center', mt: 3, pb: 2 }}>
                 <Pagination
-                count={Math.ceil(totalCount / TICKET_PAGE_SIZE)}
+                count={totalPages}
                 page={page}
                 onChange={handlePageChange}
                 color="primary"
